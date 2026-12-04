@@ -1,6 +1,6 @@
 # lab-cloudflare-tunnel
 
-A reusable, hardened Helm chart for deploying a **remotely managed Cloudflare Tunnel (`cloudflared`)** in a homelab Kubernetes cluster enforcing `restricted` Pod Security Standards (PSS), designed to route external traffic into an in-cluster **Traefik Kubernetes Gateway**.
+A reusable, hardened **remotely managed Cloudflare Tunnel (`cloudflared`)** deployment repository — supporting local Podman Compose testing, Kubernetes enforcing `restricted` Pod Security Standards (routing external traffic into an in-cluster **Traefik Kubernetes Gateway**), and **Proxmox VE LXC** via OpenTofu + Ansible rendering the Helm chart to a Podman Quadlet `.kube` unit.
 
 ---
 
@@ -10,225 +10,126 @@ A reusable, hardened Helm chart for deploying a **remotely managed Cloudflare Tu
 Internet ──> Cloudflare Edge ──(Tunnel)──> cloudflared Pod ──> Traefik Gateway Service ──(HTTPRoute)──> App Pods
 ```
 
-- **Remotely Managed Tunnel**: Routing rules and public hostnames are managed in the **Cloudflare Zero Trust Dashboard** rather than local ConfigMaps. The in-cluster `cloudflared` pod reads its `TUNNEL_TOKEN` directly from a pre-existing native Kubernetes `Secret`.
+- **Remotely Managed Tunnel**: Routing rules and public hostnames are managed in the **Cloudflare Zero Trust Dashboard** rather than local ConfigMaps. `cloudflared` reads its `TUNNEL_TOKEN` directly from a Kubernetes `Secret`.
 - **Traefik Gateway Integration**: Point Cloudflare Tunnel public hostnames at your Traefik Gateway's internal ClusterIP Service (e.g., `http://gateway-traefik.gateway.svc.cluster.local:80`). `cloudflared` preserves the `Host` header so Traefik `Gateway` and `HTTPRoute` resources route requests to your backend services as usual.
 - **No Custom Image Required**: The upstream `cloudflare/cloudflared` image is built on `distroless/nonroot` (`USER 65532:65532`), requires no filesystem writes in remote token mode, and binds only unprivileged port `2000` for `/ready` metrics.
 
----
+## Features
 
-## Security & PSS `restricted` Compliance
-
-This chart is configured to pass Kubernetes **Pod Security Admission (PSA)** `restricted` enforcement out of the box:
-
-| Security Dimension | Restricted Standard Requirement | Chart Implementation |
-|---|---|---|
-| **Non-Root User** | `runAsNonRoot: true`, non-zero UID | `runAsNonRoot: true`, `runAsUser: 65532` (matches upstream distroless `nonroot`) |
-| **Root Filesystem** | Read-only recommended / supported | `readOnlyRootFilesystem: true` |
-| **Capabilities** | Drop `ALL` capabilities | `capabilities.drop: ["ALL"]` |
-| **Privilege Escalation** | `allowPrivilegeEscalation: false` | Enforced in container `securityContext` |
-| **Seccomp Profile** | `RuntimeDefault` or `Localhost` | `seccompProfile.type: RuntimeDefault` |
-| **Service Account Token** | Disabled when Kubernetes API access isn't needed | `automountServiceAccountToken: false` on both Pod and ServiceAccount |
-| **Secret Handling** | No plaintext credentials in Helm values | References a pre-existing native Kubernetes `Secret` only |
-| **Ports** | Unprivileged ports (> 1024) | Outbound-only to Cloudflare edge; metrics/liveness on port `2000` |
-| **Control-Plane Scheduling** | Optional lab cluster scheduling | Includes `control-plane` and `master` `NoSchedule` tolerations |
+- **Multi-Target Deployments (`deploy/`)**:
+  - **Helm Chart (`deploy/helm/`)**: Single source of truth for `cloudflared` — PSS `restricted` defaults (`runAsNonRoot: true`, `runAsUser: 65532`, `readOnlyRootFilesystem: true`, `capabilities.drop: ["ALL"]`, `automountServiceAccountToken: false`) referencing a pre-existing `tunnel-token` Secret by default (or optional `cloudflare.secretCreate: true`).
+  - **OpenTofu — Proxmox LXC (`deploy/tofu/proxmox-lxc/`)**: Self-contained, OCI-publishable module provisioning unprivileged Proxmox VE LXCs via `bpg/proxmox` with bundled Ansible (`deploy/tofu/proxmox-lxc/ansible/`) rendering `helm_chart_ref` into an outbound-only Podman Quadlet `.kube` unit.
+- **Local Compose (`compose.yml`)**:
+  - Test your Cloudflare Tunnel token locally with Podman Compose in seconds.
+- **Structured Documentation (`docs/`)**:
+  - Dedicated documentation directory for deployment guides, GitOps, security standards, and testing workflows.
+- **Environment & Tooling (`mise` & `hk`)**:
+  - `mise.toml`: Tool version management (`helm`, `opentofu`, `tflint`, `terraform-docs`, `ansible-lint`, `betterleaks`, `addlicense`, `trivy`, `actionlint`, `shellcheck`, `zizmor`, `hk`, `pkl`, `tombi`, `yamllint`) and task aliases.
+  - `hk.pkl`: Git hooks and checks enforcing Conventional Commits, branch protection, secret scanning (`betterleaks`), Helm linting, OpenTofu formatting/linting/docs (`tofu fmt`, `tflint`, `terraform-docs`), Ansible linting (`ansible-lint`), IaC misconfiguration scanning (`trivy config`), workflow linting (`actionlint`), security audits (`zizmor`), YAML/TOML linting, shell checking (`shellcheck`), and license checks.
+- **GitHub Actions CI (`.github/workflows/`)**:
+  - Reusable workflows powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.0`): `lint.yml`, `security.yml`, `release.yml` (publishes both `oci://ghcr.io/joeckr/charts/cloudflare-tunnel` and `oci://ghcr.io/joeckr/tofu/proxmox/cloudflare-tunnel`), and `test_release.yml`.
 
 ---
 
-## Prerequisites
+## Documentation
 
-1. **Cloudflare Zero Trust Tunnel**:
-   - In the Cloudflare Zero Trust Dashboard, go to **Networks > Tunnels** and create a **Cloudflared** tunnel.
-   - Copy the **Tunnel Token** (starts with `eyJ...`).
-2. **Kubernetes Namespace (`cloudflared`)**:
-   - Create the `cloudflared` namespace and enforce `restricted` PSS:
-     ```sh
-     kubectl create namespace cloudflared
-     kubectl label namespace cloudflared \
-       pod-security.kubernetes.io/enforce=restricted \
-       pod-security.kubernetes.io/enforce-version=latest
-     ```
-3. **Native Kubernetes Secret (`tunnel-token`)**:
-   - Create the `tunnel-token` Secret in the `cloudflared` namespace (the chart defaults to `secretName: "tunnel-token"` and `secretKey: "token"`):
-     ```sh
-     kubectl -n cloudflared create secret generic tunnel-token \
-       --from-literal=token="<YOUR_CLOUDFLARE_TUNNEL_TOKEN>"
-     ```
-   > If your existing `tunnel-token` Secret uses a different data key, override it at install time with `--set cloudflare.secretKey=<YOUR_KEY>`.
-4. **Traefik Gateway Service**:
-   - Note the internal Kubernetes Service DNS name and port for your Traefik Gateway (for `lab-traefik-kube-gateway`, this is `gateway-traefik.gateway.svc.cluster.local:80`, which forwards to Traefik's `web` listener on container port `8000`).
+Extended guides live under [`docs/`](docs/README.md):
+
+- [Deployment Methods](docs/deployment.md) — Local Compose, Kubernetes via Helm (`tunnel-token` Secret, Traefik Gateway routing, chart values), and Proxmox LXC via OpenTofu + Ansible.
+- [GitOps (Flux CD & External Secrets)](docs/gitops.md) — Reconciling Helm and Proxmox LXC (`tofu-controller` + Ansible runner) with Flux CD and ESO secret injection.
+- [Security & Hardened Architecture](docs/security.md) — Kubernetes PSS `restricted` compliance matrix, Proxmox LXC defaults, and hardened Podman setup.
+- [Testing & Validation](docs/testing.md) — 3-tier container/Kubernetes validation workflow (`/ready` verification) and OpenTofu validation.
 
 ---
 
-## Deploying to Your Cluster
-
-### Installing from the Local Chart
-
-Because `values.yaml` defaults to `cloudflare.secretName: "tunnel-token"`, you can install directly into the `cloudflared` namespace:
-
-```sh
-helm install cloudflare-tunnel ./chart \
-  --namespace cloudflared
-```
-
-If you need to specify a different Secret name or key:
-
-```sh
-helm install cloudflare-tunnel ./chart \
-  --namespace cloudflared \
-  --set cloudflare.secretName=tunnel-token \
-  --set cloudflare.secretKey=token
-```
-
-### Installing from GHCR (After Release)
-
-Once published by the `release.yml` workflow, you can install directly from OCI:
-
-```sh
-helm install cloudflare-tunnel oci://ghcr.io/joeckr/charts/cloudflare-tunnel \
-  --namespace cloudflared
-```
-
----
-
-## Routing Traffic to Traefik Gateway
-
-In the Cloudflare Zero Trust Dashboard under your tunnel's **Public Hostname** tab:
-
-1. **Public Hostname**: Add your domain or subdomain (e.g., `app.example.com` or `*.example.com`).
-2. **Service Type**: `HTTP` (or `HTTPS` if terminating TLS at Traefik).
-3. **URL**: Point to Traefik's internal cluster Service, e.g.:
-   ```text
-   gateway-traefik.gateway.svc.cluster.local:80
-   ```
-
-> [!TIP]
-> **HTTPS Redirects & Client IPs:**
-> - Because Cloudflare terminates TLS at the edge, forwarding `HTTP` to Traefik's `web` Service port (`:80` -> container port `:8000`) works without Origin certificates. Ensure Traefik does not force an HTTP-to-HTTPS redirect on that entrypoint, or forward `HTTPS` with **No TLS Verify** enabled.
-> - Cloudflare sends the original client IP in `CF-Connecting-IP` and `X-Forwarded-For`. To preserve `X-Forwarded-For` in Traefik, configure Traefik's entrypoint `forwardedHeaders.trustedIPs` to trust your cluster's Pod CIDR.
-
----
-
-## Verification & Troubleshooting
-
-Check that the pod passes PSA admission and connects to Cloudflare's edge:
-
-```sh
-# Check pod status (should become Running and pass /ready liveness probe)
-kubectl -n cloudflared get pods -l app.kubernetes.io/name=cloudflare-tunnel
-
-# Inspect events if the pod fails to schedule or start
-kubectl -n cloudflared describe pod -l app.kubernetes.io/name=cloudflare-tunnel
-
-# Stream cloudflared connection logs
-kubectl -n cloudflared logs -l app.kubernetes.io/name=cloudflare-tunnel -f
-```
-
-You can also inspect the local `/ready` and Prometheus metrics endpoint via port-forwarding:
-
-```sh
-kubectl -n cloudflared port-forward deploy/cloudflare-tunnel 2000:2000
-curl http://localhost:2000/ready
-```
-
----
-
-## Helm Chart Values
-
-| Key | Default | Description |
-|---|---|---|
-| `cloudflare.secretName` | `"tunnel-token"` | Required name of the pre-existing Kubernetes Secret containing the tunnel token |
-| `cloudflare.secretKey` | `"token"` | Key inside the Secret containing the tunnel token |
-| `image.repository` | `"cloudflare/cloudflared"` | Container image repository |
-| `image.tag` | `"latest"` | Container image tag |
-| `image.pullPolicy` | `"IfNotPresent"` | Image pull policy |
-| `replicaCount` | `1` | Number of `cloudflared` replicas |
-| `serviceAccount.create` | `true` | Create a dedicated ServiceAccount |
-| `serviceAccount.automount` | `false` | Mount Kubernetes API token into the pod |
-| `metrics.port` | `2000` | Port for `/ready` liveness probe and Prometheus metrics |
-| `podSecurityContext` | `runAsNonRoot: true`, `runAsUser: 65532`, `RuntimeDefault` | Pod-level security context |
-| `securityContext` | `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, drop `ALL` | Container-level security context |
-| `resources` | `requests: 50m/64Mi`, `limits: 250m/256Mi` | CPU and memory requests/limits |
-| `tolerations` | `control-plane` & `master` `NoSchedule` | Allows scheduling on single-node / control-plane lab nodes |
-
----
-
-## Local Testing & Development
-
-### Setup Tooling
-
-```sh
-mise run install
-```
-
-### Local Compose Test (`compose.yml`)
-
-```sh
-export TUNNEL_TOKEN="<YOUR_CLOUDFLARE_TUNNEL_TOKEN>"
-mise run compose
-mise run logs
-mise run down
-```
-
-### Helm Lint & Template Rendering
-
-```sh
-mise run helm-l
-mise run helm-t
-```
-
-### Available `mise` Tasks
-
-| Task | Description | Command |
-|---|---|---|
-| `install` | Install tools and set up git hooks | `hk install --mise` |
-| `hk` (`check`) | Run all linters and hook checks | `hk check --all` |
-| `compose` | Start local `cloudflared` container | `podman compose up -d` |
-| `down` | Stop local Compose stack | `podman compose down` |
-| `logs` | View local Compose logs | `podman compose logs -f` |
-| `play` | Test rendered manifests with `podman play kube` | `podman play kube rendered.yaml --publish-all` |
-| `play-d` | Stop `podman play kube` pods | `podman play kube rendered.yaml --down` |
-| `helm-l` | Lint Helm chart | `helm lint chart/` |
-| `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test chart/ > rendered.yaml` |
-| `helm-i` | Install test release to current cluster | `helm install test chart/` |
-| `helm-u` | Uninstall test release from cluster | `helm uninstall test` |
-| `trivy-fs` | Scan repository for vulnerabilities | `trivy fs .` |
-
----
-
-## Repository Structure
+## Directory Structure
 
 ```text
 .
-├── .github/workflows/
-│   ├── lint.yml                 # actionlint, commitlint, shellcheck
-│   ├── security.yml             # betterleaks and zizmor audits
-│   ├── release.yml              # Semantic versioning & Helm OCI push to GHCR
-│   └── test_release.yml         # PR dry-run for release & chart packaging
-├── chart/
-│   ├── Chart.yaml               # Helm chart metadata
-│   ├── values.yaml              # Default configuration values
-│   ├── .helmignore              # Chart packaging ignore rules
-│   └── templates/
-│       ├── _helpers.tpl         # Name, label, and Secret resolution helpers
-│       ├── deployment.yaml      # Hardened cloudflared Deployment
-│       └── serviceaccount.yaml  # Unprivileged ServiceAccount
-├── compose.yml                  # Local Podman Compose definition
-├── hk.pkl                       # hk git hooks and lint checks
-├── mise.toml                    # Mise tools and task runner
+├── .github/
+│   ├── dependabot.yml
+│   └── workflows/
+│       ├── dependabot-auto-merge.yml
+│       ├── lint.yml                     # actionlint, ansible-lint, commitlint, opentofu-docs/lint, shellcheck
+│       ├── security.yml                 # betterleaks, trivy-config, zizmor
+│       ├── release.yml                  # Semantic release + Helm & OpenTofu OCI publishing to GHCR
+│       └── test_release.yml             # PR dry-run test for releases, Helm, and OpenTofu packaging
+├── deploy/
+│   ├── helm/
+│   │   ├── Chart.yaml                   # Helm chart definition (single source of truth)
+│   │   ├── values.yaml                  # Default configuration values
+│   │   ├── .helmignore                  # Ignore rules for chart packaging
+│   │   └── templates/                   # Hardened cloudflared Deployment, ServiceAccount, optional Secret
+│   └── tofu/
+│       └── proxmox-lxc/                 # Self-contained OCI-publishable OpenTofu module + bundled Ansible
+│           └── ansible/                 # Renders Helm chart to an outbound-only Podman Quadlet .kube unit
+├── docs/
+│   ├── README.md                        # Documentation index
+│   ├── deployment.md                    # Multi-target deployment & Traefik routing guide
+│   ├── gitops.md                        # Flux CD, tofu-controller, and External Secrets guide
+│   ├── security.md                      # Hardened container, Podman, and LXC security
+│   └── testing.md                       # Validation and testing tiers
+├── compose.yml                          # Local Podman Compose definition
+├── hk.pkl                               # hk git hooks and checks configuration
+├── mise.toml                            # Mise tools and tasks
 └── README.md
 ```
 
 ---
 
+## Quick Start & Tasks
+
+### Setup
+
+```bash
+# Install tools and git hooks
+mise run install
+```
+
+### Available Tasks
+
+Run tasks with `mise run <task>`:
+
+| Task | Description | Command |
+|---|---|---|
+| `install` | Install tools, set up git hooks, and apply GitHub repo settings | `hk install --mise` (depends on `repo-settings`) |
+| `repo-settings` | Enable delete-branch-on-merge, security alerts, and branch ruleset via `gh` | `gh repo edit ...` |
+| `hk` (or `check`) | Run all linters and hook checks | `hk check --all` |
+| `compose` | Start local `cloudflared` container with Podman Compose | `podman compose up -d` |
+| `down` | Stop local Podman Compose stack | `podman compose down` |
+| `logs` | View Podman Compose logs | `podman compose logs -f` |
+| `play` | Test Helm chart manifests locally with Podman Play Kube | `podman play kube rendered.yaml --publish-all` |
+| `play-d` | Stop and remove Podman Play Kube pods | `podman play kube rendered.yaml --down` |
+| `helm-d` | Build Helm chart dependencies | `helm dependency build deploy/helm/` |
+| `helm-l` | Lint Helm chart | `helm lint deploy/helm/` |
+| `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test deploy/helm/ > rendered.yaml` |
+| `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test deploy/helm/` |
+| `helm-u` | Uninstall Helm chart release from cluster | `helm uninstall test` |
+| `tofu-init` | Initialize OpenTofu for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc init` |
+| `tofu-fmt` | Format OpenTofu files | `tofu -chdir=deploy/tofu/proxmox-lxc fmt -recursive` |
+| `tofu-validate` | Validate OpenTofu configuration for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc validate` |
+| `tofu-plan` | Plan OpenTofu changes for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc plan` |
+| `tofu-apply` | Apply OpenTofu configuration for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc apply` |
+| `tofu-destroy` | Destroy OpenTofu resources for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc destroy` |
+| `tofu-test` | One-command Proxmox LXC test deploy (DHCP, local chart, `~/.ssh/proxmox_lab`) | `tofu init && tofu apply` |
+| `tofu-test-d` | Destroy the Proxmox LXC created by `tofu-test` | `tofu destroy` |
+| `tofu-docs` | Regenerate OpenTofu module README with `terraform-docs` | `terraform-docs markdown table ... deploy/tofu/proxmox-lxc` |
+| `ansible-check` | Dry-run bundled Ansible playbook for Quadlet deployment | `ansible-playbook --check --diff -i deploy/tofu/proxmox-lxc/ansible/inventory.yml ...` |
+| `ansible-deploy` | Deploy Quadlet units to target hosts with bundled Ansible | `ansible-playbook -i deploy/tofu/proxmox-lxc/ansible/inventory.yml ...` |
+| `trivy-config` | Scan `deploy/` for IaC misconfigurations | `trivy config --severity CRITICAL,HIGH --exit-code 1 deploy` |
+| `trivy-fs` | Scan repository filesystem for security vulnerabilities | `trivy fs .` |
+
+---
+
 ## Conventional Commits & Releases
 
-Commits must follow [Conventional Commits](https://www.conventionalcommits.org/):
-- `feat:` -> Minor release (`v0.1.0` -> `v0.2.0`)
-- `fix:` / `perf:` -> Patch release (`v0.1.0` -> `v0.1.1`)
-- `feat!:` / `BREAKING CHANGE` -> Major release
-- `chore:`, `docs:`, `ci:`, `test:`, `refactor:` -> No release bump
+Commits must follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
+- `feat: add new feature` -> Triggers a **minor** release (e.g., `v0.2.0` -> `v0.3.0`).
+- `fix: resolve issue` -> Triggers a **patch** release (e.g., `v0.2.0` -> `v0.2.1`).
+- `feat!: breaking change` -> Triggers a **major** release.
+- `chore:`, `docs:`, `ci:`, `test:`, `refactor:` -> Maintenance changes (no release bump).
 
-On merge to `main`, `.github/workflows/release.yml` automatically calculates the next version, updates `chart/Chart.yaml`, creates the Git tag and GitHub Release, and pushes the Helm chart to GHCR.
+Upon merging to `main`, the `release.yml` workflow automatically computes the next version, updates `version` and `appVersion` in `deploy/helm/Chart.yaml`, creates a Git tag, publishes a GitHub Release, and packages and pushes both the Helm chart and the Proxmox LXC OpenTofu module to GHCR.
 
 ## Support
 
@@ -238,4 +139,4 @@ If you find this project useful, consider supporting my work on [Ko-fi](https://
 
 ## License
 
-Please refer to the [LICENSE](LICENSE) file for details.
+Please refer to the `LICENSE` file for details.
