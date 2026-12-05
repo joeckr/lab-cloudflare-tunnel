@@ -62,8 +62,13 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Resolve the pre-existing Kubernetes Secret name that stores the Cloudflare tunnel token.
+Resolve the Kubernetes Secret name that stores the Cloudflare tunnel token.
+Defaults to "tunnel-token" when secret.existingSecret is empty.
 */}}
 {{- define "lab-cloudflare-tunnel.secretName" -}}
-{{- required "cloudflare.secretName must be set to an existing Kubernetes Secret name" .Values.cloudflare.secretName }}
+{{- if .Values.secret.existingSecret -}}
+{{- .Values.secret.existingSecret -}}
+{{- else -}}
+{{- print "tunnel-token" -}}
+{{- end -}}
 {{- end }}

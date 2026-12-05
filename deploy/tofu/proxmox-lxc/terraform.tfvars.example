@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars (gitignored) and set your Proxmox endpoint.
+# Export your Proxmox API token before running OpenTofu:
+#   export PROXMOX_VE_API_TOKEN="terraform@pve!lab=<token-value>"
+# Supply your Cloudflare Tunnel token via TF_VAR_app_secrets or terraform.tfvars:
+#   export TF_VAR_app_secrets='{"tunnel_token":"<YOUR_CLOUDFLARE_TUNNEL_TOKEN>"}'
+
+proxmox_endpoint = "https://pve.example.com:8006/"
+proxmox_insecure = true
+node_name        = "pve"
+hostname         = "cloudflare-tunnel"
+template_file_id = "local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst"
+datastore_id     = "local-lvm"
+network_bridge   = "vmbr0"
+ipv4_address     = "dhcp"
+
+# Local chart test defaults (for published OCI usage, set helm_chart_ref to oci://ghcr.io/joeckr/charts/cloudflare-tunnel)
+enable_ansible = true
+helm_chart_ref = "../../helm"
+# Outbound-only by default; optionally set publish_ports = ["2000:2000"] to expose metrics
+publish_ports = []

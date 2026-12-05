@@ -11,9 +11,9 @@ spec:
       {{- include "lab-cloudflare-tunnel.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- if or .Values.cloudflare.secretCreate .Values.podAnnotations }}
+      {{- if or (and .Values.secret.create (not .Values.secret.existingSecret)) .Values.podAnnotations }}
       annotations:
-        {{- if .Values.cloudflare.secretCreate }}
+        {{- if and .Values.secret.create (not .Values.secret.existingSecret) }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
