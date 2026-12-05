@@ -18,7 +18,7 @@ The upstream `cloudflare/cloudflared` image is built on `distroless/nonroot` (`U
 | **Privilege Escalation** | `allowPrivilegeEscalation: false` | Enforced in container `securityContext` |
 | **Seccomp Profile** | `RuntimeDefault` or `Localhost` | `seccompProfile.type: RuntimeDefault` |
 | **Service Account Token** | Disabled when Kubernetes API access isn't needed | `automountServiceAccountToken: false` on both Pod and ServiceAccount |
-| **Secret Handling** | No plaintext credentials in Helm values | References a pre-existing native Kubernetes `Secret` by default (`cloudflare.secretCreate: false`) |
+| **Secret Handling** | No plaintext credentials in Helm values | References a pre-existing native Kubernetes `Secret` by default (`secret.create: false`) |
 | **Ports** | Unprivileged ports (> 1024) | Outbound-only to Cloudflare edge; metrics/liveness on port `2000` |
 | **Control-Plane Scheduling** | Optional lab cluster scheduling | Includes `control-plane` and `master` `NoSchedule` tolerations |
 

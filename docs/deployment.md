@@ -39,7 +39,7 @@ mise run down
        pod-security.kubernetes.io/enforce-version=latest
      ```
 3. **Native Kubernetes Secret (`tunnel-token`)**:
-   - Create the `tunnel-token` Secret in the `cloudflared` namespace (the chart defaults to `cloudflare.secretName: "tunnel-token"` and `cloudflare.secretKey: "token"`):
+   - Create the `tunnel-token` Secret in the `cloudflared` namespace (the chart defaults to Secret name `"tunnel-token"` when `secret.existingSecret` is empty and key `cloudflare.secretKey: "token"`):
      ```sh
      kubectl -n cloudflared create secret generic tunnel-token \
        --from-literal=token="<YOUR_CLOUDFLARE_TUNNEL_TOKEN>"
@@ -50,7 +50,7 @@ mise run down
 
 ### Installing from the Local Chart
 
-Because [`deploy/helm/values.yaml`](../deploy/helm/values.yaml) defaults to `cloudflare.secretName: "tunnel-token"`, you can install directly into the `cloudflared` namespace:
+Because [`deploy/helm/values.yaml`](../deploy/helm/values.yaml) defaults to referencing `"tunnel-token"` (`secret.create: false`, `secret.existingSecret: ""`), you can install directly into the `cloudflared` namespace:
 
 ```sh
 helm install cloudflare-tunnel ./deploy/helm \
@@ -62,7 +62,7 @@ If you need to specify a different Secret name or key:
 ```sh
 helm install cloudflare-tunnel ./deploy/helm \
   --namespace cloudflared \
-  --set cloudflare.secretName=tunnel-token \
+  --set secret.existingSecret=tunnel-token \
   --set cloudflare.secretKey=token
 ```
 
@@ -93,10 +93,10 @@ In the Cloudflare Zero Trust Dashboard under your tunnel's **Public Hostname** t
 
 | Key | Default | Description |
 |---|---|---|
-| `cloudflare.secretCreate` | `false` | Create an inline Secret from `cloudflare.token` (leave `false` when using ESO / pre-created Secrets) |
-| `cloudflare.secretName` | `"tunnel-token"` | Name of the Kubernetes Secret containing the tunnel token |
+| `secret.create` | `false` | Create an inline Secret from `secret.data` (leave `false` when using ESO / pre-created Secrets) |
+| `secret.existingSecret` | `""` | Existing Kubernetes Secret name containing the tunnel token (defaults to `"tunnel-token"` when empty) |
+| `secret.data` | `{}` | Key/value map rendered into `Secret.stringData` when `secret.create` is `true` and `secret.existingSecret` is empty (expects key `token`) |
 | `cloudflare.secretKey` | `"token"` | Key inside the Secret containing the tunnel token |
-| `cloudflare.token` | `""` | Tunnel token value (only used when `cloudflare.secretCreate` is `true`) |
 | `image.repository` | `"cloudflare/cloudflared"` | Container image repository |
 | `image.tag` | `"latest"` | Container image tag |
 | `image.pullPolicy` | `"IfNotPresent"` | Image pull policy |
@@ -115,7 +115,7 @@ In the Cloudflare Zero Trust Dashboard under your tunnel's **Public Hostname** t
 
 Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox-lxc/ansible/playbook.yml`](../deploy/tofu/proxmox-lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/cloudflare-tunnel`).
 
-It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/cloudflare-tunnel` or `../../helm` locally) on the control node, maps `app_secrets.tunnel_token` (or `app_secrets.token`) into `cloudflare.secretCreate=true` and `cloudflare.token` inside a `0600` `/etc/containers/systemd/cloudflare-tunnel.yaml` manifest, and deploys a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/cloudflare-tunnel.kube`). Because `cloudflared` is outbound-only, `publish_ports` defaults to `[]` (no `PublishPort=` lines emitted); set `publish_ports = ["2000:2000"]` if you want to expose the `/ready` and Prometheus metrics endpoint on the LXC.
+It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/cloudflare-tunnel` or `../../helm` locally) on the control node, maps `app_secrets.token` (or `app_secrets.tunnel_token`) into `secret.create: true` and `secret.data.token` inside a `0600` `/etc/containers/systemd/cloudflare-tunnel.yaml` manifest, and deploys a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/cloudflare-tunnel.kube`). Because `cloudflared` is outbound-only, `publish_ports` defaults to `[]` (no `PublishPort=` lines emitted); set `publish_ports = ["2000:2000"]` if you want to expose the `/ready` and Prometheus metrics endpoint on the LXC.
 
 ```sh
 # 1. Copy example variables and customize

@@ -24,8 +24,8 @@ Create `ExternalSecret` resources in your Flux cluster repo to materialize Kuber
 
 1. **Proxmox API token** (`proxmox-credentials`) — contains key `proxmox_api_token` (or `PROXMOX_VE_API_TOKEN`).
 2. **SSH private key** (`cloudflare-tunnel-ssh-key`) — contains key `id_ed25519` (mounted as a file into the `tofu-controller` runner pod).
-3. **Kubernetes Secret for Helm** (`tunnel-token` in namespace `cloudflared`) — contains key `token`, referenced directly by `cloudflare.secretName: tunnel-token` with `cloudflare.secretCreate: false`.
-4. **Proxmox LXC `app_secrets`** (`cloudflare-tunnel-tofu-secrets`) — JSON-encoded map containing `tunnel_token` passed to OpenTofu so Ansible renders it into `cloudflare.secretCreate: true` / `cloudflare.token` inside `/etc/containers/systemd/cloudflare-tunnel.yaml` (`0600`, `no_log: true`).
+3. **Kubernetes Secret for Helm** (`tunnel-token` in namespace `cloudflared`) — contains key `token`, referenced directly by `secret.existingSecret: tunnel-token` with `secret.create: false`.
+4. **Proxmox LXC `app_secrets`** (`cloudflare-tunnel-tofu-secrets`) — JSON-encoded map containing `token` (or `tunnel_token`) passed to OpenTofu so Ansible renders it into `secret.create: true` / `secret.data.token` inside `/etc/containers/systemd/cloudflare-tunnel.yaml` (`0600`, `no_log: true`).
 
 Example `ExternalSecret` for `app_secrets` (JSON map for `tofu-controller` `varsFrom`):
 
@@ -152,8 +152,9 @@ spec:
     name: cloudflare-tunnel
     namespace: flux-system
   values:
+    secret:
+      create: false
+      existingSecret: tunnel-token
     cloudflare:
-      secretCreate: false
-      secretName: tunnel-token
       secretKey: token
 ```

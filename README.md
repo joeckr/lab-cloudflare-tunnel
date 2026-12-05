@@ -17,7 +17,7 @@ Internet ──> Cloudflare Edge ──(Tunnel)──> cloudflared Pod ──> T
 ## Features
 
 - **Multi-Target Deployments (`deploy/`)**:
-  - **Helm Chart (`deploy/helm/`)**: Single source of truth for `cloudflared` — PSS `restricted` defaults (`runAsNonRoot: true`, `runAsUser: 65532`, `readOnlyRootFilesystem: true`, `capabilities.drop: ["ALL"]`, `automountServiceAccountToken: false`) referencing a pre-existing `tunnel-token` Secret by default (or optional `cloudflare.secretCreate: true`).
+  - **Helm Chart (`deploy/helm/`)**: Single source of truth for `cloudflared` — PSS `restricted` defaults (`runAsNonRoot: true`, `runAsUser: 65532`, `readOnlyRootFilesystem: true`, `capabilities.drop: ["ALL"]`, `automountServiceAccountToken: false`) referencing a pre-existing `tunnel-token` Secret by default (or optional `secret.create: true` with `secret.data.token`).
   - **OpenTofu — Proxmox LXC (`deploy/tofu/proxmox-lxc/`)**: Self-contained, OCI-publishable module provisioning unprivileged Proxmox VE LXCs via `bpg/proxmox` with bundled Ansible (`deploy/tofu/proxmox-lxc/ansible/`) rendering `helm_chart_ref` into an outbound-only Podman Quadlet `.kube` unit.
 - **Local Compose (`compose.yml`)**:
   - Test your Cloudflare Tunnel token locally with Podman Compose in seconds.

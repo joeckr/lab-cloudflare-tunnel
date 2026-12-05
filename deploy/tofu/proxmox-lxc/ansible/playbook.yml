@@ -27,6 +27,19 @@
         if (app_secrets_json is defined and (app_secrets_json | string | length) > 0)
         else (app_secrets | default({}))
       }}
+    # Normalize `tunnel_token` to `token` (passing `resolved_app_secrets` directly when `token` is supplied).
+    resolved_secret_data: >-
+      {{
+        resolved_app_secrets
+        if ('token' in resolved_app_secrets or 'tunnel_token' not in resolved_app_secrets)
+        else (
+          resolved_app_secrets
+          | dict2items
+          | rejectattr('key', 'equalto', 'tunnel_token')
+          | items2dict
+          | combine({'token': resolved_app_secrets['tunnel_token']})
+        )
+      }}
 
   tasks:
     - name: Render Helm chart on control node
@@ -38,23 +51,15 @@
             state: file
             suffix: .yaml
           register: helm_secret_values_file
-          when: resolved_app_secrets | length > 0
+          when: resolved_secret_data | length > 0
 
         - name: Write Helm secret values to temporary file (0600)
           ansible.builtin.copy:
             dest: "{{ helm_secret_values_file.path }}"
             mode: "0600"
-            content: >-
-              {{
-                {
-                  'cloudflare': {
-                    'secretCreate': true,
-                    'token': resolved_app_secrets.get('tunnel_token', resolved_app_secrets.get('token', ''))
-                  }
-                } | to_nice_yaml
-              }}
+            content: "{{ {'secret': {'create': true, 'existingSecret': '', 'data': resolved_secret_data}} | to_nice_yaml }}"
           no_log: true
-          when: resolved_app_secrets | length > 0
+          when: resolved_secret_data | length > 0
 
         - name: Render Kubernetes manifest from Helm chart
           ansible.builtin.command:
@@ -68,13 +73,13 @@
                   else []
                 ) + (
                   ['-f', helm_secret_values_file.path]
-                  if (resolved_app_secrets | length > 0)
-                  else ['--set', 'cloudflare.secretCreate=false']
+                  if (resolved_secret_data | length > 0)
+                  else ['--set', 'secret.create=false', '--set', 'secret.existingSecret=']
                 )
               }}
           register: helm_rendered
           changed_when: false
-          no_log: "{{ resolved_app_secrets | length > 0 }}"
+          no_log: "{{ resolved_secret_data | length > 0 }}"
 
       always:
         - name: Remove temporary Helm values file
