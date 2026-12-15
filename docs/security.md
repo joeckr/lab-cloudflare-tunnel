@@ -26,7 +26,7 @@ The upstream `cloudflare/cloudflared` image is built on `distroless/nonroot` (`U
 
 ## Proxmox LXC Security Defaults
 
-The OpenTofu configuration in [`deploy/tofu/proxmox-lxc/`](../deploy/tofu/proxmox-lxc/) follows least-privilege defaults:
+The OpenTofu configurations in [`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) (and experimental [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/)) follow least-privilege defaults:
 
 - **Unprivileged Containers**: `unprivileged = true` by default so container UIDs are mapped to unprivileged host UIDs.
 - **No Inbound Ports Published**: `publish_ports` defaults to `[]` so the Quadlet unit emits no `PublishPort=` lines for this outbound-only daemon unless explicitly configured.

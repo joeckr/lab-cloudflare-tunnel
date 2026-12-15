@@ -8,7 +8,8 @@
 |---|---|---|
 | **Podman / Docker Compose** | [`compose.yml`](../compose.yml) | Local workstation / container runtime |
 | **Helm Chart** | [`deploy/helm/`](../deploy/helm/) | Kubernetes clusters (and OCI chart source for Quadlet `.kube`) |
-| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox-lxc/`](../deploy/tofu/proxmox-lxc/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
+| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
+| **OpenTofu (Proxmox Native OCI)** | [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) | Experimental Proxmox VE 9.1+ native OCI-to-LXC (no Ansible/Podman; single `cloudflared` image) |
 
 ---
 
@@ -113,13 +114,13 @@ In the Cloudflare Zero Trust Dashboard under your tunnel's **Public Hostname** t
 
 ## 3. Proxmox VE LXC via OpenTofu + Ansible + Quadlet `.kube`
 
-Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox-lxc/ansible/playbook.yml`](../deploy/tofu/proxmox-lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/cloudflare-tunnel`).
+Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/lxc/ansible/playbook.yml`](../deploy/tofu/proxmox/lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/lxc/cloudflare-tunnel`).
 
-It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/cloudflare-tunnel` or `../../helm` locally) on the control node, maps `app_secrets.token` (or `app_secrets.tunnel_token`) into `secret.create: true` and `secret.data.token` inside a `0600` `/etc/containers/systemd/cloudflare-tunnel.yaml` manifest, and deploys a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/cloudflare-tunnel.kube`). Because `cloudflared` is outbound-only, `publish_ports` defaults to `[]` (no `PublishPort=` lines emitted); set `publish_ports = ["2000:2000"]` if you want to expose the `/ready` and Prometheus metrics endpoint on the LXC.
+It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/cloudflare-tunnel` or `../../../helm` locally) on the control node, maps `app_secrets.token` (or `app_secrets.tunnel_token`) into `secret.create: true` and `secret.data.token` inside a `0600` `/etc/containers/systemd/cloudflare-tunnel.yaml` manifest, and deploys a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/cloudflare-tunnel.kube`). Because `cloudflared` is outbound-only, `publish_ports` defaults to `[]` (no `PublishPort=` lines emitted); set `publish_ports = ["2000:2000"]` if you want to expose the `/ready` and Prometheus metrics endpoint on the LXC.
 
 ```sh
 # 1. Copy example variables and customize
-cp deploy/tofu/proxmox-lxc/terraform.tfvars.example deploy/tofu/proxmox-lxc/terraform.tfvars
+cp deploy/tofu/proxmox/lxc/terraform.tfvars.example deploy/tofu/proxmox/lxc/terraform.tfvars
 
 # 2. Export Proxmox API credentials and Cloudflare Tunnel token
 export PROXMOX_VE_API_TOKEN="user@pam!token-id=token-secret"
@@ -138,9 +139,15 @@ mise run tofu-destroy
 You can also run the bundled Ansible playbook standalone against any existing Linux host or LXC:
 
 ```sh
-cp deploy/tofu/proxmox-lxc/ansible/inventory.example.yml deploy/tofu/proxmox-lxc/ansible/inventory.yml
+cp deploy/tofu/proxmox/lxc/ansible/inventory.example.yml deploy/tofu/proxmox/lxc/ansible/inventory.yml
 mise run ansible-check
 mise run ansible-deploy
 ```
+
+---
+
+## 4. Proxmox VE 9.1+ Native OCI-to-LXC (`deploy/tofu/proxmox/oci/` — Experimental)
+
+[`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) (published to `oci://ghcr.io/joeckr/tofu/proxmox/oci/cloudflare-tunnel`) pulls `docker.io/cloudflare/cloudflared:latest` directly as an unprivileged Proxmox VE 9.1+ OCI LXC container without Ansible or Podman. See [`deploy/tofu/proxmox/oci/README.md`](../deploy/tofu/proxmox/oci/README.md) for usage and `TUNNEL_TOKEN` notes.
 
 See [`docs/gitops.md`](gitops.md) for running both Helm and OpenTofu/Ansible under Flux CD with External Secrets Operator.

@@ -15,6 +15,6 @@ ipv4_address     = "dhcp"
 
 # Local chart test defaults (for published OCI usage, set helm_chart_ref to oci://ghcr.io/joeckr/charts/cloudflare-tunnel)
 enable_ansible = true
-helm_chart_ref = "../../helm"
+helm_chart_ref = "../../../helm"
 # Outbound-only by default; optionally set publish_ports = ["2000:2000"] to expose metrics
 publish_ports = []
