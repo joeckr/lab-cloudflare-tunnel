@@ -29,7 +29,7 @@ Internet ──> Cloudflare Edge ──(Tunnel)──> cloudflared Pod ──> T
   - `mise.toml`: Tool version management (`helm`, `opentofu`, `tflint`, `terraform-docs`, `ansible-lint`, `betterleaks`, `addlicense`, `trivy`, `actionlint`, `shellcheck`, `zizmor`, `hk`, `pkl`, `tombi`, `yamllint`) and task aliases.
   - `hk.pkl`: Git hooks and checks enforcing Conventional Commits, branch protection, secret scanning (`betterleaks`), Helm linting, OpenTofu formatting/linting/docs (`tofu fmt`, `tflint`, `terraform-docs`), Ansible linting (`ansible-lint`), IaC misconfiguration scanning (`trivy config`), workflow linting (`actionlint`), security audits (`zizmor`), YAML/TOML linting, shell checking (`shellcheck`), and license checks.
 - **GitHub Actions CI (`.github/workflows/`)**:
-  - Reusable workflows powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.1`): `lint.yml`, `security.yml`, `release.yml` (publishes `oci://ghcr.io/joeckr/charts/cloudflare-tunnel`, `oci://ghcr.io/joeckr/tofu/proxmox/lxc/cloudflare-tunnel`, and `oci://ghcr.io/joeckr/tofu/proxmox/oci/cloudflare-tunnel`), and `test_release.yml`.
+  - Reusable workflows powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.3`): `lint.yml`, `security.yml`, `release.yml` (publishes `oci://ghcr.io/joeckr/charts/cloudflare-tunnel`, `oci://ghcr.io/joeckr/tofu/proxmox/lxc/cloudflare-tunnel`, and `oci://ghcr.io/joeckr/tofu/proxmox/oci/cloudflare-tunnel`), and `test_release.yml`.
 
 ---
 
