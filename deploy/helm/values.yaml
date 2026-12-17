@@ -1,14 +1,16 @@
 # Default values for lab-cloudflare-tunnel (remotely managed cloudflared tunnel).
 
+# Set secret.create: true with secret.data (key: token) for chart-managed secrets (e.g. local/Quadlet),
+# or provide secret.existingSecret when managing secrets externally (e.g. External Secrets Operator).
+# Defaults to referencing/creating a Secret named "tunnel-token".
+secret:
+  create: false
+  existingSecret: ""
+  data: {}
+
 cloudflare:
-  # Set secretCreate: true with token only for local/dev testing; leave false when using ESO/external secrets.
-  secretCreate: false
-  # Name of the Kubernetes Secret containing the tunnel token.
-  secretName: "tunnel-token"
   # The key inside the Secret that stores the tunnel token string.
   secretKey: "token"
-  # Tunnel token value (only used when secretCreate is true).
-  token: ""
 
 image:
   repository: cloudflare/cloudflared
