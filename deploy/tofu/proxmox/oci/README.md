@@ -2,8 +2,8 @@
 
 Self-contained, OCI-publishable OpenTofu module for running `cloudflare/cloudflared` directly as an unprivileged Proxmox VE 9.1+ LXC container using `proxmox_oci_image` and `proxmox_virtual_environment_container` via the [`bpg/proxmox`](https://registry.terraform.io/providers/bpg/proxmox/latest/docs) provider.
 
-> [!NOTE]
-> Native OCI-to-LXC support in Proxmox VE 9.1+ is still maturing. Unlike [`proxmox/lxc`](../lxc/), this target does **not** use Ansible, SSH, Podman Quadlets, or `deploy/helm/` — it runs the single `cloudflared` OCI image directly on Proxmox. Supply `TUNNEL_TOKEN` via `app_secrets` (`TF_VAR_app_secrets='{"TUNNEL_TOKEN":"<YOUR_CLOUDFLARE_TUNNEL_TOKEN>"}'`); note that `cloudflared` reads `TUNNEL_TOKEN` when invoked with `tunnel run`, so depending on Proxmox OCI entrypoint override or image behavior you may need to override the container entrypoint (or prefer `proxmox/lxc` for the Helm-rendered Quadlet deployment with `podman auto-update`).
+> [!WARNING]
+> **Experimental / May Be Untested:** Native OCI-to-LXC is a new deployment capability released in Proxmox VE 9.1+ and is **not guaranteed to work** — this target is experimental, may be untested, and is included for experimentation. Unlike [`proxmox/lxc`](../lxc/), this target does **not** use Ansible, SSH, Podman Quadlets, or `deploy/helm/` — it runs the single `cloudflared` OCI image directly on Proxmox. Supply `TUNNEL_TOKEN` via `app_secrets` (`TF_VAR_app_secrets='{"TUNNEL_TOKEN":"<YOUR_CLOUDFLARE_TUNNEL_TOKEN>"}'`); note that `cloudflared` reads `TUNNEL_TOKEN` when invoked with `tunnel run`, so depending on Proxmox OCI entrypoint override or image behavior you may need to override the container entrypoint (or prefer `proxmox/lxc` for the Helm-rendered Quadlet deployment with `podman auto-update`).
 
 ## Prerequisites
 

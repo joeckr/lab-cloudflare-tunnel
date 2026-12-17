@@ -114,6 +114,11 @@ In the Cloudflare Zero Trust Dashboard under your tunnel's **Public Hostname** t
 
 ## 3. Proxmox VE LXC via OpenTofu + Ansible + Quadlet `.kube`
 
+> [!WARNING]
+> **Proxmox LXC & OCI Deployments May Be Untested:**
+> - **Proxmox LXC (`deploy/tofu/proxmox/lxc/`)** renders `deploy/helm/` into a Podman Quadlet `.kube` unit inside an LXC. If changes are made to the Helm chart or if the chart is not designed specifically for Podman Quadlets, it may not work out of the box and may require some tweaking or corrections.
+> - **Proxmox Native OCI (`deploy/tofu/proxmox/oci/`)** relies on native OCI-to-LXC support newly released in Proxmox VE 9.1+. It is experimental, may be untested, and is not guaranteed to work — it is included for experimentation.
+
 Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/lxc/ansible/playbook.yml`](../deploy/tofu/proxmox/lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/lxc/cloudflare-tunnel`).
 
 It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/cloudflare-tunnel` or `../../../helm` locally) on the control node, maps `app_secrets.token` (or `app_secrets.tunnel_token`) into `secret.create: true` and `secret.data.token` inside a `0600` `/etc/containers/systemd/cloudflare-tunnel.yaml` manifest, and deploys a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/cloudflare-tunnel.kube`). Because `cloudflared` is outbound-only, `publish_ports` defaults to `[]` (no `PublishPort=` lines emitted); set `publish_ports = ["2000:2000"]` if you want to expose the `/ready` and Prometheus metrics endpoint on the LXC.
