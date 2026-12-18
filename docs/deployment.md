@@ -8,7 +8,7 @@
 |---|---|---|
 | **Podman / Docker Compose** | [`compose.yml`](../compose.yml) | Local workstation / container runtime |
 | **Helm Chart** | [`deploy/helm/`](../deploy/helm/) | Kubernetes clusters (and OCI chart source for Quadlet `.kube`) |
-| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
+| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox/quadlets/`](../deploy/tofu/proxmox/quadlets/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
 | **OpenTofu (Proxmox Native OCI)** | [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) | Experimental Proxmox VE 9.1+ native OCI-to-LXC (no Ansible/Podman; single `cloudflared` image) |
 
 ---
@@ -98,7 +98,7 @@ In the Cloudflare Zero Trust Dashboard under your tunnel's **Public Hostname** t
 | `secret.existingSecret` | `""` | Existing Kubernetes Secret name containing the tunnel token (defaults to `"tunnel-token"` when empty) |
 | `secret.data` | `{}` | Key/value map rendered into `Secret.stringData` when `secret.create` is `true` and `secret.existingSecret` is empty (expects key `token`) |
 | `cloudflare.secretKey` | `"token"` | Key inside the Secret containing the tunnel token |
-| `image.repository` | `"cloudflare/cloudflared"` | Container image repository |
+| `image.repository` | `"dhi.io/cloudflared"` | Container image repository |
 | `image.tag` | `"latest"` | Container image tag |
 | `image.pullPolicy` | `"IfNotPresent"` | Image pull policy |
 | `replicaCount` | `1` | Number of `cloudflared` replicas |
@@ -116,16 +116,16 @@ In the Cloudflare Zero Trust Dashboard under your tunnel's **Public Hostname** t
 
 > [!WARNING]
 > **Proxmox LXC & OCI Deployments May Be Untested:**
-> - **Proxmox LXC (`deploy/tofu/proxmox/lxc/`)** renders `deploy/helm/` into a Podman Quadlet `.kube` unit inside an LXC. If changes are made to the Helm chart or if the chart is not designed specifically for Podman Quadlets, it may not work out of the box and may require some tweaking or corrections.
+> - **Proxmox LXC (`deploy/tofu/proxmox/quadlets/`)** renders `deploy/helm/` into a Podman Quadlet `.kube` unit inside an LXC. If changes are made to the Helm chart or if the chart is not designed specifically for Podman Quadlets, it may not work out of the box and may require some tweaking or corrections.
 > - **Proxmox Native OCI (`deploy/tofu/proxmox/oci/`)** relies on native OCI-to-LXC support newly released in Proxmox VE 9.1+. It is experimental, may be untested, and is not guaranteed to work — it is included for experimentation.
 
-Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/lxc/ansible/playbook.yml`](../deploy/tofu/proxmox/lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/lxc/cloudflare-tunnel`).
+Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/quadlets/ansible/playbook.yml`](../deploy/tofu/proxmox/quadlets/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/quadlets/cloudflare-tunnel`).
 
 It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/cloudflare-tunnel` or `../../../helm` locally) on the control node, maps `app_secrets.token` (or `app_secrets.tunnel_token`) into `secret.create: true` and `secret.data.token` inside a `0600` `/etc/containers/systemd/cloudflare-tunnel.yaml` manifest, and deploys a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/cloudflare-tunnel.kube`). Because `cloudflared` is outbound-only, `publish_ports` defaults to `[]` (no `PublishPort=` lines emitted); set `publish_ports = ["2000:2000"]` if you want to expose the `/ready` and Prometheus metrics endpoint on the LXC.
 
 ```sh
 # 1. Copy example variables and customize
-cp deploy/tofu/proxmox/lxc/terraform.tfvars.example deploy/tofu/proxmox/lxc/terraform.tfvars
+cp deploy/tofu/proxmox/quadlets/terraform.tfvars.example deploy/tofu/proxmox/quadlets/terraform.tfvars
 
 # 2. Export Proxmox API credentials and Cloudflare Tunnel token
 export PROXMOX_VE_API_TOKEN="user@pam!token-id=token-secret"
@@ -144,7 +144,7 @@ mise run tofu-destroy
 You can also run the bundled Ansible playbook standalone against any existing Linux host or LXC:
 
 ```sh
-cp deploy/tofu/proxmox/lxc/ansible/inventory.example.yml deploy/tofu/proxmox/lxc/ansible/inventory.yml
+cp deploy/tofu/proxmox/quadlets/ansible/inventory.example.yml deploy/tofu/proxmox/quadlets/ansible/inventory.yml
 mise run ansible-check
 mise run ansible-deploy
 ```
@@ -153,6 +153,6 @@ mise run ansible-deploy
 
 ## 4. Proxmox VE 9.1+ Native OCI-to-LXC (`deploy/tofu/proxmox/oci/` — Experimental)
 
-[`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) (published to `oci://ghcr.io/joeckr/tofu/proxmox/oci/cloudflare-tunnel`) pulls `docker.io/cloudflare/cloudflared:latest` directly as an unprivileged Proxmox VE 9.1+ OCI LXC container without Ansible or Podman. See [`deploy/tofu/proxmox/oci/README.md`](../deploy/tofu/proxmox/oci/README.md) for usage and `TUNNEL_TOKEN` notes.
+[`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) (published to `oci://ghcr.io/joeckr/tofu/proxmox/oci/cloudflare-tunnel`) pulls `docker.io/dhi.io/cloudflared:2026.12.2-debian13` directly as an unprivileged Proxmox VE 9.1+ OCI LXC container without Ansible or Podman. See [`deploy/tofu/proxmox/oci/README.md`](../deploy/tofu/proxmox/oci/README.md) for usage and `TUNNEL_TOKEN` notes.
 
 See [`docs/gitops.md`](gitops.md) for running both Helm and OpenTofu/Ansible under Flux CD with External Secrets Operator.

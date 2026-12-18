@@ -6,7 +6,7 @@
 
 ## Hardened Container Standards (Kubernetes PSS `restricted`)
 
-The upstream `cloudflare/cloudflared` image is built on `distroless/nonroot` (`USER 65532:65532`), requires no filesystem writes in remote token mode, and makes outbound-only connections to the Cloudflare edge (exposing only unprivileged port `2000` for `/ready` and Prometheus metrics).
+The upstream `dhi.io/cloudflared` image is built on `distroless/nonroot` (`USER 65532:65532`), requires no filesystem writes in remote token mode, and makes outbound-only connections to the Cloudflare edge (exposing only unprivileged port `2000` for `/ready` and Prometheus metrics).
 
 ### Compliance Matrix
 
@@ -26,7 +26,7 @@ The upstream `cloudflare/cloudflared` image is built on `distroless/nonroot` (`U
 
 ## Proxmox LXC Security Defaults
 
-The OpenTofu configurations in [`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) (and experimental [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/)) follow least-privilege defaults:
+The OpenTofu configurations in [`deploy/tofu/proxmox/quadlets/`](../deploy/tofu/proxmox/quadlets/) (and experimental [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/)) follow least-privilege defaults:
 
 - **Unprivileged Containers**: `unprivileged = true` by default so container UIDs are mapped to unprivileged host UIDs.
 - **No Inbound Ports Published**: `publish_ports` defaults to `[]` so the Quadlet unit emits no `PublishPort=` lines for this outbound-only daemon unless explicitly configured.
