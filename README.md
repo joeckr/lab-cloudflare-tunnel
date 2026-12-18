@@ -12,14 +12,14 @@ Internet ──> Cloudflare Edge ──(Tunnel)──> cloudflared Pod ──> T
 
 - **Remotely Managed Tunnel**: Routing rules and public hostnames are managed in the **Cloudflare Zero Trust Dashboard** rather than local ConfigMaps. `cloudflared` reads its `TUNNEL_TOKEN` directly from a Kubernetes `Secret`.
 - **Traefik Gateway Integration**: Point Cloudflare Tunnel public hostnames at your Traefik Gateway's internal ClusterIP Service (e.g., `http://gateway-traefik.gateway.svc.cluster.local:80`). `cloudflared` preserves the `Host` header so Traefik `Gateway` and `HTTPRoute` resources route requests to your backend services as usual.
-- **No Custom Image Required**: The upstream `cloudflare/cloudflared` image is built on `distroless/nonroot` (`USER 65532:65532`), requires no filesystem writes in remote token mode, and binds only unprivileged port `2000` for `/ready` metrics.
+- **No Custom Image Required**: The upstream `dhi.io/cloudflared` image is built on `distroless/nonroot` (`USER 65532:65532`), requires no filesystem writes in remote token mode, and binds only unprivileged port `2000` for `/ready` metrics.
 
 ## Features
 
 - **Multi-Target Deployments (`deploy/`)**:
   - **Helm Chart (`deploy/helm/`)**: Single source of truth for `cloudflared` — PSS `restricted` defaults (`runAsNonRoot: true`, `runAsUser: 65532`, `readOnlyRootFilesystem: true`, `capabilities.drop: ["ALL"]`, `automountServiceAccountToken: false`) referencing a pre-existing `tunnel-token` Secret by default (or optional `secret.create: true` with `secret.data.token`).
   - **OpenTofu (`deploy/tofu/{env}/{target}/`)**: Self-contained, OCI-publishable modules:
-    - `deploy/tofu/proxmox/lxc/` — Unprivileged Proxmox VE LXC (`bpg/proxmox` + bundled `ansible/` rendering `helm_chart_ref` into an outbound-only Podman Quadlet `.kube` unit).
+    - `deploy/tofu/proxmox/quadlets/` — Unprivileged Proxmox VE LXC (`bpg/proxmox` + bundled `ansible/` rendering `helm_chart_ref` into an outbound-only Podman Quadlet `.kube` unit).
     - `deploy/tofu/proxmox/oci/` — Experimental Proxmox VE 9.1+ native OCI-to-LXC (`proxmox_oci_image`, no Ansible/Podman).
     - *Note: Proxmox LXC and OCI deployments may be untested. LXC renders `deploy/helm/` into Podman Quadlets and may require tweaking if chart changes are not Quadlet-compatible; Proxmox VE 9.1+ native OCI-to-LXC is experimental and not guaranteed to work.*
 - **Local Compose (`compose.yml`)**:
@@ -30,7 +30,7 @@ Internet ──> Cloudflare Edge ──(Tunnel)──> cloudflared Pod ──> T
   - `mise.toml`: Tool version management (`helm`, `opentofu`, `tflint`, `terraform-docs`, `ansible-lint`, `betterleaks`, `addlicense`, `trivy`, `actionlint`, `shellcheck`, `zizmor`, `hk`, `pkl`, `tombi`, `yamllint`) and task aliases.
   - `hk.pkl`: Git hooks and checks enforcing Conventional Commits, branch protection, secret scanning (`betterleaks`), Helm linting, OpenTofu formatting/linting/docs (`tofu fmt`, `tflint`, `terraform-docs`), Ansible linting (`ansible-lint`), IaC misconfiguration scanning (`trivy config`), workflow linting (`actionlint`), security audits (`zizmor`), YAML/TOML linting, shell checking (`shellcheck`), and license checks.
 - **GitHub Actions CI (`.github/workflows/`)**:
-  - Reusable workflows powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.3`): `lint.yml`, `security.yml`, `release.yml` (publishes `oci://ghcr.io/joeckr/charts/cloudflare-tunnel`, `oci://ghcr.io/joeckr/tofu/proxmox/lxc/cloudflare-tunnel`, and `oci://ghcr.io/joeckr/tofu/proxmox/oci/cloudflare-tunnel`), and `test_release.yml`.
+  - Reusable workflows powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.26.0`): `lint.yml`, `security.yml`, `release.yml` (publishes `oci://ghcr.io/joeckr/charts/cloudflare-tunnel`, `oci://ghcr.io/joeckr/tofu/proxmox/quadlets/cloudflare-tunnel`, and `oci://ghcr.io/joeckr/tofu/proxmox/oci/cloudflare-tunnel`), and `test_release.yml`.
 
 ---
 
@@ -64,7 +64,7 @@ Extended guides live under [`docs/`](docs/README.md):
 │   │   └── templates/                   # Hardened cloudflared Deployment, ServiceAccount, optional Secret
 │   └── tofu/
 │       └── proxmox/
-│           ├── lxc/                     # Self-contained OCI-publishable Proxmox LXC module + bundled Ansible
+│           ├── quadlets/                     # Self-contained OCI-publishable Proxmox LXC module + bundled Ansible
 │           │   └── ansible/             # Renders Helm chart to an outbound-only Podman Quadlet .kube unit
 │           └── oci/                     # Experimental Proxmox VE 9.1+ native OCI-to-LXC module
 ├── docs/
@@ -109,17 +109,17 @@ Run tasks with `mise run <task>`:
 | `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test deploy/helm/ > rendered.yaml` |
 | `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test deploy/helm/` |
 | `helm-u` | Uninstall Helm chart release from cluster | `helm uninstall test` |
-| `tofu-init [target]` | Initialize OpenTofu for a target (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> init` |
+| `tofu-init [target]` | Initialize OpenTofu for a target (default: `proxmox/quadlets`) | `tofu -chdir=deploy/tofu/<target> init` |
 | `tofu-fmt` | Format all OpenTofu files under `deploy/tofu/` | `tofu fmt -recursive deploy/tofu` |
 | `tofu-validate [target]` | Validate OpenTofu config (target or all targets) | `tofu -chdir=deploy/tofu/<target> validate` |
-| `tofu-plan [target]` | Plan OpenTofu changes (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> plan` |
-| `tofu-apply [target]` | Apply OpenTofu config (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> apply` |
-| `tofu-destroy [target]` | Destroy OpenTofu resources (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> destroy` |
-| `tofu-test [target]` | One-command test deploy using `terraform.tfvars` & `~/.ssh/proxmox_lab` | `tofu init && tofu apply` (default: `proxmox/lxc`) |
-| `tofu-test-d [target]` | Destroy test deployment for a target | `tofu destroy` (default: `proxmox/lxc`) |
+| `tofu-plan [target]` | Plan OpenTofu changes (default: `proxmox/quadlets`) | `tofu -chdir=deploy/tofu/<target> plan` |
+| `tofu-apply [target]` | Apply OpenTofu config (default: `proxmox/quadlets`) | `tofu -chdir=deploy/tofu/<target> apply` |
+| `tofu-destroy [target]` | Destroy OpenTofu resources (default: `proxmox/quadlets`) | `tofu -chdir=deploy/tofu/<target> destroy` |
+| `tofu-test [target]` | One-command test deploy using `terraform.tfvars` & `~/.ssh/proxmox_lab` | `tofu init && tofu apply` (default: `proxmox/quadlets`) |
+| `tofu-test-d [target]` | Destroy test deployment for a target | `tofu destroy` (default: `proxmox/quadlets`) |
 | `tofu-docs [target]` | Regenerate OpenTofu README docs (target or all targets) | `terraform-docs markdown table ...` |
-| `ansible-check [target]` | Dry-run bundled Ansible playbook (default: `proxmox/lxc`) | `ansible-playbook --check --diff ...` |
-| `ansible-deploy [target]` | Deploy Quadlet units with bundled Ansible (default: `proxmox/lxc`) | `ansible-playbook ...` |
+| `ansible-check [target]` | Dry-run bundled Ansible playbook (default: `proxmox/quadlets`) | `ansible-playbook --check --diff ...` |
+| `ansible-deploy [target]` | Deploy Quadlet units with bundled Ansible (default: `proxmox/quadlets`) | `ansible-playbook ...` |
 | `trivy-config` | Scan `deploy/` for IaC misconfigurations | `trivy config --severity CRITICAL,HIGH --exit-code 1 deploy` |
 | `trivy-fs` | Scan repository filesystem for security vulnerabilities | `trivy fs .` |
 
@@ -133,7 +133,7 @@ Commits must follow the [Conventional Commits](https://www.conventionalcommits.o
 - `feat!: breaking change` -> Triggers a **major** release.
 - `chore:`, `docs:`, `ci:`, `test:`, `refactor:` -> Maintenance changes (no release bump).
 
-Upon merging to `main`, the `release.yml` workflow automatically computes the next version, updates `version` and `appVersion` in `deploy/helm/Chart.yaml`, creates a Git tag, publishes a GitHub Release, and packages and pushes the Helm chart and the Proxmox (`proxmox/lxc` and `proxmox/oci`) OpenTofu modules to GHCR.
+Upon merging to `main`, the `release.yml` workflow automatically computes the next version, updates `version` and `appVersion` in `deploy/helm/Chart.yaml`, creates a Git tag, publishes a GitHub Release, and packages and pushes the Helm chart and the Proxmox (`proxmox/quadlets` and `proxmox/oci`) OpenTofu modules to GHCR.
 
 ## Support
 

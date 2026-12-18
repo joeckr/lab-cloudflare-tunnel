@@ -13,10 +13,10 @@ cloudflare:
   secretKey: "token"
 
 image:
-  repository: cloudflare/cloudflared
+  repository: dhi.io/cloudflared
   pullPolicy: IfNotPresent
-  # Tag for cloudflare/cloudflared (defaults to "latest").
-  tag: "latest"
+  # Tag for Docker Hardened Images (DHI) cloudflared.
+  tag: "2026.12.2-debian13"
 
 replicaCount: 1
 
